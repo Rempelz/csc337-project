@@ -92,12 +92,38 @@ function unenrollStudent(username, id) {
 // admin functions - can add courses, remove em, enroll a student, and
 // unenroll a student
 
-function createCourse() {
-
+function createCourse(name, id) {
+    courses.push({ID: id, Name: name})
 }
 
-function removeCourse() {
+function removeCourse(id) {
+    for (var i = 0; i < courses.length; i++) {
+        if (courses[i].ID == id) {
+            courses.splice(i, 1)
+            for (var j = 0; j < enrollments.length; j++) {
+                if (enrollments[j].ID == id) {
+                    unenrollStudent(enrollments[j].Username, id)
+                    j -= 1
+                }
+            }
+            return true
+        }
+    }
+    return false
+}
 
+function getStudentCourses(username) {
+    var studentCourses = []
+    for (var i = 0; i < enrollments.length; i++) {
+        if (enrollments[i].Username == username) {
+            for (var j = 0; j < courses.length; j++) {
+                if (courses[j].ID == enrollments[i].ID) {
+                    studentCourses.push(courses[j])
+                }
+            }
+        }
+    }
+    return studentCourses
 }
 
 app.get('/home.html', (req, res) => {
@@ -154,32 +180,60 @@ app.post('/lgn_action', (req, res) => {
     }
 })
 
-app.get('/enrolled_courses', (req, res) => 
-    res.json(courses))
+app.get('/enrolled_courses', (req, res) => {
+    var query = req.query
+    res.json(getStudentCourses(query.username))
+})
 
 app.post('/enrollment_action', (req, res) =>  {
     var query = req.body
     if (duplicateEnrollments(query.username, query.ID)) {
-        res.send('cant enroll twice.')
+        res.send('Unable to enroll twice.')
     }
     else {
         enrollStudent(query.username, query.ID)
-        res.send('enrolled successfully!')
+        res.send('Enrolled successfully!')
     }
 })
 
 app.post('/unenrollment_action', (req, res) =>  {
     var query = req.body
     if (unenrollStudent(query.username, query.ID)) {
-        res.send('course removed!')
+        res.send('Course removed!')
     }
     else {
-        res.send('must unenroll from an enrolled course.')
+        res.send('Must unenroll from an enrolled course.')
     }
 })
 
 app.get('/course_enrollment.html', (req, res) => 
     res.sendFile(path.join(__dirname, 'course_enrollment.html')))
+
+// admin course_enrollemnt page
+
+app.post('/create_course_action', (req, res) =>  {
+    var query = req.body
+    if (isDuplicateCourse(query.ID, query.Name)) {
+        res.send('Course already present.')
+    }
+    else {
+        createCourse(query.Name, query.ID)
+        res.send('Course successfully added!')
+    }
+})
+
+app.post('/remove_course_action', (req, res) =>  {
+    var query = req.body
+    if (removeCourse(query.ID)) {
+        res.send('Course was removed.')
+    }
+    else {
+        res.send('Must remove existing course.')
+    }
+})
+
+app.get('/course_enrollment_admin.html', (req, res) => 
+    res.sendFile(path.join(__dirname, 'course_enrollment_admin.html')))
 
 app.listen(port, () =>
 console.log(`Example app listening at http://localhost:${port}/home.html`))
