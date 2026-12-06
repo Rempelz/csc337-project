@@ -2,6 +2,7 @@ const express = require('express')
 const app = express()
 const port = 8080   
 const path = require('path')
+// const {MongoClient,ObjectId} = require('mongodb')
 app.use(express.urlencoded())
 
 // for mongoDB, id use a users collection, course collection, and enrollments collection
@@ -15,6 +16,15 @@ const enrollments = []
 function verifyUser(username, password) {
     for (var i = 0; i < users.length; i++) {
         if (users[i].username == username && users[i].password == password) {
+            return true
+        }
+    }
+    return false
+}
+
+function duplicateUsername(username) {
+    for (var i = 0; i < users.length; i++) {
+        if (users[i].username == username) {
             return true
         }
     }
@@ -55,7 +65,25 @@ function logoutUser(username) {
     }
 }
 
+function isAStudent(username) {
+    for (var i = 0; i < users.length; i++) {
+        if (users[i].username == username && users[i].role == 'student') {
+            return true
+        }
+    }
+    return false
+}
+
 // enrollment functions
+
+function doesCourseExist(id) {
+    for (var i = 0; i < courses.length; i++) {
+        if (courses[i].ID == id) {
+            return true
+        }
+    }
+    return false
+}
 
 function isDuplicateCourse(id, name) {
     for (var i = 0; i < courses.length; i++) {
@@ -77,6 +105,7 @@ function duplicateEnrollments(username, id) {
 
 function enrollStudent(username, id) {
     enrollments.push({Username: username, ID: id})
+    console.log(enrollments)
 }
 
 function unenrollStudent(username, id) {
@@ -125,9 +154,21 @@ function getStudentCourses(username) {
     }
     return studentCourses
 }
+function getStudentsFromClass(id) {
+    var students = []
+    for (var i = 0; i < enrollments.length; i++) {
+        if (enrollments[i].ID == id) {
+            students.push(enrollments[i].Username)
+        }
+    }
+    return students
+}
 
-app.get('/home.html', (req, res) => {
-    var query = req.query
+app.get('/home.html', (req, res) => 
+    res.sendFile(path.join(__dirname, 'home.html')))
+
+app.post('/home.html', express.json(), (req, res) => {
+    var query = req.body
     if (isLoggedin(query.username)) {
         if (isAdmin(query.username)) {
             res.sendFile(path.join(__dirname, 'home_admin.html'))
@@ -153,7 +194,7 @@ app.get('/create.html', (req, res) =>
 app.post('/create_action', (req, res) => {
     var query = req.body
     // check for duplicate users
-    if (verifyUser(query.username, query.password)) {
+    if (duplicateUsername(query.username)) {
         res.send('User already exists.')
     }
     else {
@@ -180,19 +221,44 @@ app.post('/lgn_action', (req, res) => {
     }
 })
 
+app.post('/logout_action', express.json(), (req, res) => {
+    var query = req.body
+    logoutUser(query.username)
+    res.sendFile(path.join(__dirname, 'logout.html'))
+})
+
 app.get('/enrolled_courses', (req, res) => {
     var query = req.query
     res.json(getStudentCourses(query.username))
 })
 
+app.get('/all_courses', (req, res) => {
+    res.json(courses)
+})
+
+app.get('/enrolled_students', (req, res) => {
+    var query = req.query
+    res.json(getStudentsFromClass(query.ID))
+})
+
 app.post('/enrollment_action', (req, res) =>  {
     var query = req.body
-    if (duplicateEnrollments(query.username, query.ID)) {
-        res.send('Unable to enroll twice.')
+    if (isAStudent(query.username)) {
+        if (doesCourseExist(query.ID)) {
+            if (duplicateEnrollments(query.username, query.ID) == false) {
+                enrollStudent(query.username, query.ID)
+                res.send('Enrolled successfully!')
+            }
+            else {
+                res.send('Unable to enroll twice.')
+            }
+        }
+        else {
+            res.send('Please enter a valid course')
+        }
     }
     else {
-        enrollStudent(query.username, query.ID)
-        res.send('Enrolled successfully!')
+        res.send('Can only enroll students.')
     }
 })
 
