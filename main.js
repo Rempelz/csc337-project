@@ -228,7 +228,7 @@ async function duplicateEnrollments(username, id) {
 
 async function enrollStudent(username, id) {
 	const db = client.db("enrollment");
-	const enrollClass == await getEnrollment(id);
+	const enrollClass = await getEnrollment(id);
 	
 	await enrollClass.updateOne(
 		{ _id: enrollClass._id },
@@ -240,11 +240,11 @@ async function enrollStudent(username, id) {
 
 async function unenrollStudent(username, id) {
 	const db = client.db("enrollment");
-	const unEnrollClass == await getEnrollment(id);
+	const unEnrollClass = await getEnrollment(id);
 	
-	await unEnrollClass.updateOne({
+	await unEnrollClass.updateOne(
 		{ _id: unenrollClass._id },
-		{ $pull: {students: username } }
+		{ $pull: { students: username } }
 		);
 	
 	/*
@@ -355,7 +355,7 @@ app.post('/create_action', async (req, res) => {
 
 app.post('/lgn_action', async (req, res) => {
     var query = req.body
-	const logged = isLoggedin(query.username);
+	const logged = await isLoggedin(query.username);
 	console.log(`Logged status: ${logged}`);
     if (verifyUser(query.username, query.password) && logged == false) {
         if (isAdmin(query.username)) {
@@ -372,6 +372,7 @@ app.post('/lgn_action', async (req, res) => {
     }
 })
 
+//--------------------------------------------------------------------------------
 app.get('/enrolled_courses', (req, res) => 
     res.json(courses))
 
@@ -385,6 +386,7 @@ app.post('/enrollment_action', (req, res) =>  {
         res.send('enrolled successfully!')
     }
 })
+
 
 app.post('/unenrollment_action', (req, res) =>  {
     var query = req.body
