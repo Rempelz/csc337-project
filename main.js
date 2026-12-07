@@ -20,7 +20,8 @@ const enrollments = []
  * Current Databases:
  *		"login": Collections - "users" for regular users, "admin" for admins
  *			To clear the database - in powershell type: mongosh --eval "use login" --eval "db.dropDatabase()"
- *
+ *      "courses": Collections - "courses" which hold class specific information
+ *      "enrollment": Collections - "courses" which hold usernames of those enrolled in the course
  */
 
 
@@ -56,7 +57,6 @@ async function verifyUser(username, password) {
     }
 	return false
 	*/
-    
 }
 
 /*
@@ -92,6 +92,17 @@ async function getUser(username) {
 async function getAdmin(username) {
 	const db = client.db("login");
 	return await db.collection("admin").findOne({ username });
+}
+
+async function getCourse(id) {
+	const db = client.db("courses");
+	return await db.collection("courses").findOne({ id });
+}
+
+
+async function getEnrollment(id) {
+	const db = client.db("enrollment");
+	return await db.collection("enrollment").findOne({ id });
 }
 
 
@@ -178,29 +189,65 @@ async function logoutUser(username) {
 
 // enrollment functions
 
-function isDuplicateCourse(id, name) {
+
+
+async function isDuplicateCourse(id, name) {
+	const db = client.db("courses");
+	const check = await getCourses(id);
+	
+	if (check !== null) return true;
+	return false;
+	
+	
+	/*
     for (var i = 0; i < courses.length; i++) {
         if (courses[i].ID == id || courses[i].Name == name) {
             return true
         }
     }
     return false
+	*/
 }
 
-function duplicateEnrollments(username, id) {
+async function duplicateEnrollments(username, id) {
+	const db = client.db("enrollment");
+	const check = await getEnrollment(id);
+	
+	if (check !== null && check.username == username) return true;
+	return false;
+	
+	/*
     for (var i = 0; i < enrollments.length; i++) {
         if (enrollments[i].Username == username && enrollments[i].ID == id) {
             return true
         }
     }
     return false
+	*/
 }
 
-function enrollStudent(username, id) {
-    enrollments.push({Username: username, ID: id})
+async function enrollStudent(username, id) {
+	const db = client.db("enrollment");
+	const enrollClass == await getEnrollment(id);
+	
+	await enrollClass.updateOne(
+		{ _id: enrollClass._id },
+		{ $addToSet: { students: username } }
+		);
+	
+    //enrollments.push({Username: username, ID: id})
 }
 
-function unenrollStudent(username, id) {
+async function unenrollStudent(username, id) {
+	const db = client.db("enrollment");
+	const unEnrollClass == await getEnrollment(id);
+	
+	await unEnrollClass.updateOne({
+		{ _id: unenrollClass._id },
+		{ $pull: {students: username } }
+		);
+	
+	/*
     for (var i = 0; i < enrollments.length; i++) {
         if (enrollments[i].Username == username && enrollments[i].ID == id) {
             enrollments.splice(i, 1)
@@ -208,17 +255,41 @@ function unenrollStudent(username, id) {
         }
     }
     return false
+	*/
 }
 
 // admin functions - can add courses, remove em, enroll a student, and
 // unenroll a student
 
-function createCourse() {
-
+async function createCourse(name, id) {
+	const db = client.db("courses");
+	await db.collection("courses").insertOne({ name: name, id: id });
+	
 }
 
-function removeCourse() {
+async function removeCourse(id) {
+	const db = client.db("courses");
+	const result = await db.collection("courses").deleteOne({id: id});
+	if (result == 1) {
+		console.log(`Course deleted with id: ${id}`);
+	} else {
+		console.log(`Error deleting course ${id}`);
+	}
+}
 
+
+function getStudentCourses(username) {
+    var studentCourses = []
+    for (var i = 0; i < enrollments.length; i++) {
+        if (enrollments[i].Username == username) {
+            for (var j = 0; j < courses.length; j++) {
+                if (courses[j].ID == enrollments[i].ID) {
+                    studentCourses.push(courses[j])
+                }
+            }
+        }
+    }
+    return studentCourses
 }
 
 app.get('/source.js', (req, res)=>res.sendFile(path.join(public_html, 'source.js')))
@@ -249,9 +320,7 @@ app.get('/create', (req, res) =>
 
 app.post('/create_action', async (req, res) => {
     var query = req.body;
-	//console.log(`Username: ${query.username} password: ${query.password} type: ${query.usertype}`);
 	const exists = await verifyUser(query.username, query.password);
-	console.log(`Return from verifyUser: ${exists}`);
 	const type = query.usertype;
 	
     // check for duplicate users
@@ -318,8 +387,37 @@ app.post('/unenrollment_action', (req, res) =>  {
     }
 })
 
+
 app.get('/course_enrollment', (req, res) => 
     res.sendFile(path.join(public_html, 'course_enrollment.html')))
+
+
+app.post('/create_course_action', (req, res) =>  {
+    var query = req.body
+    if (isDuplicateCourse(query.ID, query.Name)) {
+        res.send('Course already present.')
+    }
+    else {
+        createCourse(query.Name, query.ID)
+        res.send('Course successfully added!')
+    }
+})
+
+
+app.post('/remove_course_action', (req, res) =>  {
+    var query = req.body
+    if (removeCourse(query.ID)) {
+        res.send('Course was removed.')
+    }
+    else {
+        res.send('Must remove existing course.')
+    }
+})
+
+
+app.get('/course_enrollment_admin', (req, res) => 
+    res.sendFile(path.join(__dirname, 'course_enrollment_admin.html')))
+
 
 app.listen(port, () =>
 console.log(`Example app listening at http://localhost:${port}/home.html`))
