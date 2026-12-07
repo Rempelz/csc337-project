@@ -70,6 +70,7 @@
                             'Logged in as ' + data.username + ' (' + data.role + ')'
                     }
                 })
+                .catch(function () { showMessage('Could not load account information.') })
         }
 
         function loadAllCourses() {
@@ -84,6 +85,7 @@
                         row.insertCell().textContent = courses[i].Name
                     }
                 })
+                .catch(function () { showMessage('Could not load the course list.') })
         }
 
         function showMessage(text) {
@@ -93,36 +95,60 @@
         }
 
         function addCourse() {
-            var id = document.getElementById('new_id').value
-            var name = document.getElementById('new_name').value
+            var id = document.getElementById('new_id').value.trim()
+            var name = document.getElementById('new_name').value.trim()
+            if (!id || !name) {
+                showMessage('Enter a course ID and name.')
+                return
+            }
             fetch('/create_course_action', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ID: id, Name: name })
             })
-                .then(function (res) { return res.text() })
+                .then(function (res) {
+                    if (!res.ok) { throw new Error('Request failed.') }
+                    return res.text()
+                })
                 .then(function (text) {
                     showMessage(text)
                     loadAllCourses()
                 })
+                .catch(function () {
+                    showMessage('Could not complete the request. Reload to check the current status.')
+                })
         }
 
         function removeCourse() {
-            var id = document.getElementById('remove_id').value
+            var id = document.getElementById('remove_id').value.trim()
+            if (!id) {
+                showMessage('Enter a course ID.')
+                return
+            }
             fetch('/remove_course_action', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ID: id })
             })
-                .then(function (res) { return res.text() })
+                .then(function (res) {
+                    if (!res.ok) { throw new Error('Request failed.') }
+                    return res.text()
+                })
                 .then(function (text) {
                     showMessage(text)
                     loadAllCourses()
                 })
+                .catch(function () {
+                    showMessage('Could not complete the request. Reload to check the current status.')
+                })
         }
 
         function viewStudents() {
-            var id = document.getElementById('class_id').value
+            var id = document.getElementById('class_id').value.trim()
+            if (!id) {
+                showMessage('Enter a course ID.')
+                return
+            }
             fetch('/enrolled_students?ID=' + encodeURIComponent(id))
                 .then(function (res) {
                     if (!res.ok) { throw new Error('Could not load the roster.') }
@@ -138,7 +164,7 @@
                         table.insertRow().insertCell().textContent = students[i]
                     }
                 })
-                .catch(function (error) { showMessage(error.message) })
+                .catch(function () { showMessage('Could not load the roster. Try again.') })
         }
 
         loadWhoami()

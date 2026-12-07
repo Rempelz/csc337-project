@@ -59,6 +59,7 @@
                             'Logged in as ' + data.username + ' (' + data.role + ')'
                     }
                 })
+                .catch(function () { showMessage('Could not load account information.') })
         }
 
         // load every course into the top table
@@ -74,6 +75,7 @@
                         row.insertCell().textContent = courses[i].Name
                     }
                 })
+                .catch(function () { showMessage('Could not load the course list.') })
         }
 
         // load the courses this student is enrolled in
@@ -89,6 +91,7 @@
                         row.insertCell().textContent = courses[i].Name
                     }
                 })
+                .catch(function () { showMessage('Could not load your enrolled courses.') })
         }
 
         function showMessage(text) {
@@ -98,30 +101,50 @@
         }
 
         function enroll() {
-            var id = document.getElementById('enroll_id').value
+            var id = document.getElementById('enroll_id').value.trim()
+            if (!id) {
+                showMessage('Enter a course ID.')
+                return
+            }
             fetch('/enrollment_action', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ID: id })
             })
-                .then(function (res) { return res.text() })
+                .then(function (res) {
+                    if (!res.ok) { throw new Error('Request failed.') }
+                    return res.text()
+                })
                 .then(function (text) {
                     showMessage(text)
                     loadMyCourses()
                 })
+                .catch(function () {
+                    showMessage('Could not complete the request. Reload to check the current status.')
+                })
         }
 
         function unenroll() {
-            var id = document.getElementById('enroll_id').value
+            var id = document.getElementById('enroll_id').value.trim()
+            if (!id) {
+                showMessage('Enter a course ID.')
+                return
+            }
             fetch('/unenrollment_action', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ ID: id })
             })
-                .then(function (res) { return res.text() })
+                .then(function (res) {
+                    if (!res.ok) { throw new Error('Request failed.') }
+                    return res.text()
+                })
                 .then(function (text) {
                     showMessage(text)
                     loadMyCourses()
+                })
+                .catch(function () {
+                    showMessage('Could not complete the request. Reload to check the current status.')
                 })
         }
 
