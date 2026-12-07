@@ -1,434 +1,399 @@
 const express = require('express')
-const { MongoClient } = require("mongodb");
+const session = require('express-session')
+const { MongoClient } = require('mongodb')
 const app = express()
-const port = 8080   
+const port = 8080
 const path = require('path')
-app.use(express.urlencoded())
+const fs = require('fs')
+const { randomBytes } = require('crypto')
 
-const client = new MongoClient("mongodb://localhost:27017");
+app.use(express.urlencoded({ extended: true }))
+app.use(express.json())
+
+// session management - keeps a user logged in across pages
+app.use(session({
+    secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
+    resave: false,
+    saveUninitialized: false
+}))
+
+const client = new MongoClient('mongodb://localhost:27017')
 var public_html = path.join(__dirname, 'public_html')
-
-// for mongoDB, id use a users collection, course collection, and enrollments collection
-const users = []
-const courses = [{ID: "CSC 337", Name: "Web Development"},
-                 {ID: "CSC 210", Name: "Software Development"},
-                 {ID: "CSC 244", Name: "Discrete Mathematics II"},
-                 {ID: "UNIV 301", Name: "General Education Porfolio"}]
-const enrollments = []
+// Gradescope may extract the HTML and CSS beside main.js.
+if (!fs.existsSync(public_html)) {
+    public_html = __dirname
+}
 
 /*
- * Current Databases:
- *		"login": Collections - "users" for regular users, "admin" for admins
- *			To clear the database - in powershell type: mongosh --eval "use login" --eval "db.dropDatabase()"
- *      "courses": Collections - "courses" which hold class specific information
- *      "enrollment": Collections - "courses" which hold usernames of those enrolled in the course
+ * Databases used:
+ *   "login"      -> collection "users"  (every account: students and admins)
+ *   "courses"    -> collection "courses"
+ *   "enrollment" -> collection "enrollment"  (one document per enrollment)
  */
 
+// ------------------- user module functions -------------------
 
-/*
- * verifyUser(username, password): Checks both the users and admin collections to determine
- * if the user exists. Returns true if the user is already in either collection or false if
- * they don't exist yet.
- */
+// verifyUser: returns true if a username + password match an account
 async function verifyUser(username, password) {
-	const db = client.db("login");
-	const userExists = await db.collection("users").findOne(
-		{ username: username, password: password },
-		{ projection: { _id: 1 } },
-		);
-	
-	if (userExists !== null) {
-		return true;
-	}
-	const adminExists = await db.collection("admin").findOne(
-		{ username: username, password: password },
-		{ projection: { _id: 1 } }
-		);
-	
-	if (adminExists !== null) return true;
-	
-	return false;
-	
-	/*
-    for (var i = 0; i < users.length; i++) {
-        if (users[i].username == username && users[i].password == password) {
-            return true
-        }
+    const db = client.db('login')
+    const user = await db.collection('users').findOne({ username: username, password: password })
+    if (user != null) {
+        return true
     }
-	return false
-	*/
+    return false
 }
 
-/*
- * isAdmin(username): Takes a username and returns if it exists within the
- * admin collection. True if it exists, false if there is no entry.
- */
+// duplicateUsername: returns true if the username is already taken
+async function duplicateUsername(username) {
+    const db = client.db('login')
+    const user = await db.collection('users').findOne({ username: username })
+    if (user != null) {
+        return true
+    }
+    return false
+}
+
+// isAdmin: returns true if the account has the admin role
 async function isAdmin(username) {
-	const db = client.db("login");
-	const isAdmin = await db.collection("admin").findOne(
-		{ username: username },
-		{ projection: { _id: 1 } }
-		);
-	
-	return isAdmin !== null;
-	
-	/*
-    for (var i = 0; i < users.length; i++) {
-        if (users[i].username == username) {
-            return users[i].role == 'admin'
-        }
-    }
-	return false;
-	*/
-}
-
-
-async function getUser(username) {
-	const db = client.db("login");
-	return await db.collection("users").findOne({ username });
-}
-
-
-async function getAdmin(username) {
-	const db = client.db("login");
-	return await db.collection("admin").findOne({ username });
-}
-
-async function getCourse(id) {
-	const db = client.db("courses");
-	return await db.collection("courses").findOne({ id });
-}
-
-
-async function getEnrollment(id) {
-	const db = client.db("enrollment");
-	return await db.collection("enrollment").findOne({ id });
-}
-
-
-/*
- * isLoggedIn(username): Takes a username and returns if that user is logged in.
- * Checks both the admin and users collections to find the users flag, if the
- * user is not logged in, or the user dosn't exist, the function returns false.
- */
-async function isLoggedin(username) {
-	const db = client.db("login");
-	const isLoggedAdmin = await getAdmin(username);
-	const isLoggedUser = await getUser(username);
-	
-	// Skip checking for regular users if the account is an admin
-	if (isLoggedAdmin && isLoggedAdmin.loggedin === true) {
-		return true;
-	} else if (isLoggedAdmin && isLoggedAdmin.loggedin === false) {
-		return false;
-	}
-	
-	// Handle checking the user, and the final false if the user isn't logged or doesn't exist
-	if (isLoggedUser && isLoggedUser.loggedin === true) return true;
-	return false;
-	
-	/*
-    for (var i = 0; i < users.length; i++) {
-        if (users[i].username == username) {
-            return users[i].loggedin == true
-        }
+    const db = client.db('login')
+    const user = await db.collection('users').findOne({ username: username })
+    if (user != null && user.role == 'admin') {
+        return true
     }
     return false
-	*/
 }
 
-/*
- * loginUser(username): Takes a username and flip the documents loggedin
- * flag to true. Account should be checked against isLoggedIn before calling
- * this function for saftey purposes.
- */
-async function loginUser(username) {
-	const db = client.db("login");
-
-	let result = await db.collection("admin").updateOne(
-		{ username },
-		{ $set: { loggedin: true } }
-	);
-	if (result.matchedCount === 1) return true;
-
-	result = await db.collection("users").updateOne(
-		{ username },
-		{ $set: { loggedin: true } }
-	);
-	return result.matchedCount === 1;
-
-	/*
-    for (var i = 0; i < users.length; i++) {
-        if (users[i].username == username) {
-            users[i].loggedin = true
-        }
+// isAStudent: returns true if the account has the student role
+async function isAStudent(username) {
+    const db = client.db('login')
+    const user = await db.collection('users').findOne({ username: username })
+    if (user != null && user.role == 'student') {
+        return true
     }
-	*/
+    return false
 }
 
-/*
- * logoutUser(username): Takes a username and flip the documents loggedin
- * flag to false`. Account should be checked against isLoggedIn before calling
- * this function for saftey purposes.
- */
-async function logoutUser(username) {
-    const db = client.db("login");
-
-	let result = await db.collection("admin").updateOne(
-		{ username },
-		{ $set: { loggedin: false } }
-	);
-	if (result.matchedCount === 1) return true;
-
-	result = await db.collection("users").updateOne(
-		{ username },
-		{ $set: { loggedin: false } }
-	);
-	return result.matchedCount === 1;
+// createUser: adds a new account to the users collection
+async function createUser(username, password, role) {
+    const db = client.db('login')
+    await db.collection('users').insertOne({
+        username: username,
+        password: password,
+        role: role
+    })
 }
 
-// enrollment functions
+// ------------------- course module functions -------------------
 
+// doesCourseExist: returns true if a course with that ID exists
+async function doesCourseExist(id) {
+    const db = client.db('courses')
+    const course = await db.collection('courses').findOne({ ID: id })
+    if (course != null) {
+        return true
+    }
+    return false
+}
 
-
+// isDuplicateCourse: returns true if a course with the same ID or name exists
 async function isDuplicateCourse(id, name) {
-	const db = client.db("courses");
-	const check = await getCourses(id);
-	
-	if (check !== null) return true;
-	return false;
-	
-	
-	/*
-    for (var i = 0; i < courses.length; i++) {
-        if (courses[i].ID == id || courses[i].Name == name) {
-            return true
-        }
+    const db = client.db('courses')
+    const course = await db.collection('courses').findOne({ $or: [{ ID: id }, { Name: name }] })
+    if (course != null) {
+        return true
     }
     return false
-	*/
 }
 
-async function duplicateEnrollments(username, id) {
-	const db = client.db("enrollment");
-	const check = await getEnrollment(id);
-	
-	if (check !== null && check.username == username) return true;
-	return false;
-	
-	/*
-    for (var i = 0; i < enrollments.length; i++) {
-        if (enrollments[i].Username == username && enrollments[i].ID == id) {
-            return true
-        }
-    }
-    return false
-	*/
-}
-
-async function enrollStudent(username, id) {
-	const db = client.db("enrollment");
-	const enrollClass = await getEnrollment(id);
-	
-	await enrollClass.updateOne(
-		{ _id: enrollClass._id },
-		{ $addToSet: { students: username } }
-		);
-	
-    //enrollments.push({Username: username, ID: id})
-}
-
-async function unenrollStudent(username, id) {
-	const db = client.db("enrollment");
-	const unEnrollClass = await getEnrollment(id);
-	
-	await unEnrollClass.updateOne(
-		{ _id: unenrollClass._id },
-		{ $pull: { students: username } }
-		);
-	
-	/*
-    for (var i = 0; i < enrollments.length; i++) {
-        if (enrollments[i].Username == username && enrollments[i].ID == id) {
-            enrollments.splice(i, 1)
-            return true
-        }
-    }
-    return false
-	*/
-}
-
-// admin functions - can add courses, remove em, enroll a student, and
-// unenroll a student
-
+// createCourse: adds a new course
 async function createCourse(name, id) {
-	const db = client.db("courses");
-	await db.collection("courses").insertOne({ name: name, id: id });
-	
+    const db = client.db('courses')
+    await db.collection('courses').insertOne({ ID: id, Name: name })
 }
 
+// removeCourse: deletes a course and removes all its enrollments
 async function removeCourse(id) {
-	const db = client.db("courses");
-	const result = await db.collection("courses").deleteOne({id: id});
-	if (result == 1) {
-		console.log(`Course deleted with id: ${id}`);
-	} else {
-		console.log(`Error deleting course ${id}`);
-	}
+    const db = client.db('courses')
+    const result = await db.collection('courses').deleteOne({ ID: id })
+    if (result.deletedCount == 1) {
+        // also remove any enrollments for that course
+        const enrollDb = client.db('enrollment')
+        await enrollDb.collection('enrollment').deleteMany({ ID: id })
+        return true
+    }
+    return false
 }
 
+// getAllCourses: returns every course
+async function getAllCourses() {
+    const db = client.db('courses')
+    return await db.collection('courses').find({}).toArray()
+}
 
+// ------------------- enrollment module functions -------------------
+
+// duplicateEnrollments: returns true if the student is already in that course
+async function duplicateEnrollments(username, id) {
+    const db = client.db('enrollment')
+    const enrollment = await db.collection('enrollment').findOne({ Username: username, ID: id })
+    if (enrollment != null) {
+        return true
+    }
+    return false
+}
+
+// enrollStudent: adds one enrollment document
+async function enrollStudent(username, id) {
+    const db = client.db('enrollment')
+    await db.collection('enrollment').insertOne({ Username: username, ID: id })
+}
+
+// unenrollStudent: removes one enrollment document, returns true if it existed
+async function unenrollStudent(username, id) {
+    const db = client.db('enrollment')
+    const result = await db.collection('enrollment').deleteOne({ Username: username, ID: id })
+    if (result.deletedCount == 1) {
+        return true
+    }
+    return false
+}
+
+// getStudentCourses: returns the full course objects a student is enrolled in
 async function getStudentCourses(username) {
-	const db = client.db("enrollment");
-	
-	const enrolledCourses = await db.collection("enrollment").find(
-		{ enrolled: username }).toArray();
-	
-	return enrolledCourses;
-	
-	/*
+    const db = client.db('enrollment')
+    const myEnrollments = await db.collection('enrollment').find({ Username: username }).toArray()
+
     var studentCourses = []
-    for (var i = 0; i < enrollments.length; i++) {
-        if (enrollments[i].Username == username) {
-            for (var j = 0; j < courses.length; j++) {
-                if (courses[j].ID == enrollments[i].ID) {
-                    studentCourses.push(courses[j])
-                }
-            }
+    const coursesDb = client.db('courses')
+    for (var i = 0; i < myEnrollments.length; i++) {
+        const course = await coursesDb.collection('courses').findOne({ ID: myEnrollments[i].ID })
+        if (course != null) {
+            studentCourses.push(course)
         }
     }
     return studentCourses
-	*/
 }
 
-app.get('/source.js', (req, res)=>res.sendFile(path.join(public_html, 'source.js')))
+// getStudentsFromClass: returns the usernames enrolled in a course
+async function getStudentsFromClass(id) {
+    const db = client.db('enrollment')
+    const classEnrollments = await db.collection('enrollment').find({ ID: id }).toArray()
 
-app.get('/home', (req, res) => {
-    var query = req.query
-    if (isLoggedin(query.username)) {
-        if (isAdmin(query.username)) {
-            res.sendFile(path.join(public_html, 'home_admin.html'))
-        }
-        else {
-            res.sendFile(path.join(public_html, 'home_student.html'))
-        }
+    var students = []
+    for (var i = 0; i < classEnrollments.length; i++) {
+        students.push(classEnrollments[i].Username)
     }
-    else {
-        res.sendFile(path.join(public_html, 'home.html'))
-    }
-})
-        
-app.get('/style.css', (req, res) => 
+    return students
+}
+
+// ------------------- page routes -------------------
+
+app.get('/style.css', (req, res) =>
     res.sendFile(path.join(public_html, 'style.css')))
-  
-app.get('/login', (req, res) => 
+
+app.get('/', (req, res) =>
+    res.sendFile(path.join(public_html, 'home.html')))
+
+app.get('/home.html', (req, res) =>
+    res.sendFile(path.join(public_html, 'home.html')))
+
+app.get('/login.html', (req, res) =>
     res.sendFile(path.join(public_html, 'login.html')))
 
-app.get('/create', (req, res) => 
-    res.sendFile(path.join(public_html, 'create_user.html')))
+app.get('/create.html', (req, res) =>
+    res.sendFile(path.join(public_html, 'create.html')))
 
+app.get('/course_enrollment.html', (req, res) => {
+    // only logged-in students may open the student enrollment page
+    if (req.session.username && req.session.role == 'student') {
+        res.sendFile(path.join(public_html, 'course_enrollment.html'))
+    }
+    else {
+        res.redirect('/login.html')
+    }
+})
+
+app.get('/course_enrollment_admin.html', (req, res) => {
+    // only logged-in admins may open the admin page (role safety)
+    if (req.session.username && req.session.role == 'admin') {
+        res.sendFile(path.join(public_html, 'course_enrollment_admin.html'))
+    }
+    else {
+        res.redirect('/login.html')
+    }
+})
+
+// ------------------- user actions -------------------
+
+// register a new account
 app.post('/create_action', async (req, res) => {
-    var query = req.body;
-	const exists = await verifyUser(query.username, query.password);
-	const type = query.usertype;
-	
-    // check for duplicate users
-    if (exists == true) {
+    var query = req.body
+    if (typeof query.username !== 'string' || !query.username.trim() ||
+        typeof query.password !== 'string' || !query.password ||
+        !['student', 'admin'].includes(query.usertype)) {
+        res.status(400).send('Enter a username, password, and valid account type.')
+        return
+    }
+    if (await duplicateUsername(query.username)) {
         res.send('User already exists.')
     }
     else {
-		const db = client.db("login");
-		
-		if (type == "admin") {
-			const adminID = await db.collection("admin").insertOne({ username: query.username, password: query.password, role: type, loggedin: false });
-			console.log(`Created Admin: ${query.username} with ID: ${adminID.insertedId}`);
-		} else {
-			const userID = await db.collection("users").insertOne({ username: query.username, password: query.password, role: type, loggedin: false });
-			console.log(`Created User: ${query.username} with ID ${userID.insertedId}`);
-		}
-		
-		//await users.push({'username':query.username, 'password':query.password, 'role':query.usertype, 
-        //            'loggedin': false})
-        res.sendFile(path.join(public_html, 'create_action.html'))
+        await createUser(query.username, query.password, query.usertype)
+        res.send('Account created! You can now <a href="/login.html">log in</a>.')
     }
 })
 
+// log in
 app.post('/lgn_action', async (req, res) => {
     var query = req.body
-	const logged = await isLoggedin(query.username);
-	console.log(`Logged status: ${logged}`);
-    if (verifyUser(query.username, query.password) && logged == false) {
-        if (isAdmin(query.username)) {
-            await loginUser(query.username)
-            res.sendFile(path.join(public_html, 'home_admin.html'))
+    if (typeof query.username === 'string' && typeof query.password === 'string' &&
+        await verifyUser(query.username, query.password)) {
+        // store who is logged in for this session
+        req.session.username = query.username
+        if (await isAdmin(query.username)) {
+            req.session.role = 'admin'
         }
         else {
-            await loginUser(query.username)
-            res.sendFile(path.join(public_html, 'home.html'))
+            req.session.role = 'student'
+        }
+
+        if (req.session.role == 'admin') {
+            res.redirect('/course_enrollment_admin.html')
+        }
+        else {
+            res.redirect('/course_enrollment.html')
         }
     }
     else {
-        res.sendFile(path.join(public_html, 'lgn_action_failure.html'))
+        res.send('Login failed. <a href="/login.html">Try again</a>.')
     }
 })
 
-//--------------------------------------------------------------------------------
-app.get('/enrolled_courses', (req, res) => 
-    res.json(courses))
+// log out (new feature required by the TA)
+app.post('/logout_action', (req, res) => {
+    req.session.destroy(function () {
+        res.redirect('/home.html')
+    })
+})
 
-app.post('/enrollment_action', (req, res) =>  {
-    var query = req.body
-    if (duplicateEnrollments(query.username, query.ID)) {
-        res.send('cant enroll twice.')
+// tells the frontend who is logged in (used by the pages)
+app.get('/whoami', (req, res) => {
+    if (req.session.username) {
+        res.json({ username: req.session.username, role: req.session.role })
     }
     else {
-        enrollStudent(query.username, query.ID)
-        res.send('enrolled successfully!')
+        res.json({ username: null, role: null })
     }
 })
 
+// ------------------- course + enrollment actions -------------------
 
-app.post('/unenrollment_action', (req, res) =>  {
-    var query = req.body
-    if (unenrollStudent(query.username, query.ID)) {
-        res.send('course removed!')
+// list all courses
+app.get('/all_courses', async (req, res) => {
+    res.json(await getAllCourses())
+})
+
+// courses the logged-in student is enrolled in
+app.get('/enrolled_courses', async (req, res) => {
+    if (req.session.username) {
+        res.json(await getStudentCourses(req.session.username))
     }
     else {
-        res.send('must unenroll from an enrolled course.')
+        res.json([])
     }
 })
 
+// students enrolled in a given class (admin view)
+app.get('/enrolled_students', async (req, res) => {
+    if (!req.session.username || req.session.role != 'admin') {
+        res.status(403).json({ error: 'Only admins can view course rosters.' })
+        return
+    }
+    if (typeof req.query.ID !== 'string') {
+        res.status(400).json({ error: 'Enter a course ID.' })
+        return
+    }
+    res.json(await getStudentsFromClass(req.query.ID))
+})
 
-app.get('/course_enrollment', (req, res) => 
-    res.sendFile(path.join(public_html, 'course_enrollment.html')))
+// student enrolls themselves in a course
+app.post('/enrollment_action', async (req, res) => {
+    // must be logged in as a student
+    if (!req.session.username || req.session.role != 'student') {
+        res.send('Can only enroll students.')
+        return
+    }
+    var username = req.session.username
+    var id = req.body.ID
 
+    if (await doesCourseExist(id)) {
+        if (await duplicateEnrollments(username, id) == false) {
+            await enrollStudent(username, id)
+            res.send('Enrolled successfully!')
+        }
+        else {
+            res.send('Unable to enroll twice.')
+        }
+    }
+    else {
+        res.send('Please enter a valid course.')
+    }
+})
 
-app.post('/create_course_action', (req, res) =>  {
+// student unenrolls themselves from a course
+app.post('/unenrollment_action', async (req, res) => {
+    if (!req.session.username || req.session.role != 'student') {
+        res.send('Can only unenroll students.')
+        return
+    }
+    var username = req.session.username
+    var id = req.body.ID
+
+    if (await unenrollStudent(username, id)) {
+        res.send('Course removed!')
+    }
+    else {
+        res.send('Must unenroll from an enrolled course.')
+    }
+})
+
+// admin creates a course - students are blocked (role safety)
+app.post('/create_course_action', async (req, res) => {
+    if (!req.session.username || req.session.role != 'admin') {
+        res.send('Only admins can add courses.')
+        return
+    }
     var query = req.body
-    if (isDuplicateCourse(query.ID, query.Name)) {
+    if (await isDuplicateCourse(query.ID, query.Name)) {
         res.send('Course already present.')
     }
     else {
-        createCourse(query.Name, query.ID)
+        await createCourse(query.Name, query.ID)
         res.send('Course successfully added!')
     }
 })
 
-
-app.post('/remove_course_action', (req, res) =>  {
+// admin removes a course - students are blocked (role safety)
+app.post('/remove_course_action', async (req, res) => {
+    if (!req.session.username || req.session.role != 'admin') {
+        res.send('Only admins can remove courses.')
+        return
+    }
     var query = req.body
-    if (removeCourse(query.ID)) {
+    if (await removeCourse(query.ID)) {
         res.send('Course was removed.')
     }
     else {
-        res.send('Must remove existing course.')
+        res.send('Must remove an existing course.')
     }
 })
 
+// connect to the database, then start the server
+async function start() {
+    await client.connect()
+    console.log('Connected to MongoDB.')
+    app.listen(port, () =>
+        console.log(`App listening at http://localhost:${port}/home.html`))
+}
 
-app.get('/course_enrollment_admin', (req, res) => 
-    res.sendFile(path.join(__dirname, 'course_enrollment_admin.html')))
-
-
-app.listen(port, () =>
-console.log(`Example app listening at http://localhost:${port}/home.html`))
+start()

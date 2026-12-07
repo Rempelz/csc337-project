@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>UA Course System - Login</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <h1>UA Course System</h1>
+    </header>
+    <nav>
+        <a href="/home.html">Home</a>
+        <a href="/login.html">Login</a>
+        <a href="/create.html">Create Account</a>
+    </nav>
+    <main>
+        <h2>Login</h2>
+        <form action="/lgn_action" method="POST">
+            <label for="username">Username</label>
+            <input type="text" id="username" name="username" required>
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" required>
+
+            <button type="submit">Log In</button>
+        </form>
+        <p>No account? <a href="/create.html">Create one here</a>.</p>
+    </main>
+</body>
+</html>

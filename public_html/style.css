@@ -1,0 +1,121 @@
+/* Basic styles for the university management system.
+   Front-end teammate: edit freely, these are just starting styles. */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    margin: 0;
+    background: #f2f4f8;
+    color: #222;
+}
+
+header {
+    background: #0c234b; /* U of A navy */
+    color: #ffffff;
+    padding: 16px 24px;
+}
+
+header h1 {
+    margin: 0;
+    font-size: 22px;
+}
+
+nav {
+    background: #ab0520; /* U of A red */
+    padding: 10px 24px;
+}
+
+nav a {
+    color: #ffffff;
+    text-decoration: none;
+    margin-right: 18px;
+    font-weight: bold;
+}
+
+nav a:hover {
+    text-decoration: underline;
+}
+
+main {
+    max-width: 800px;
+    margin: 24px auto;
+    background: #ffffff;
+    padding: 24px;
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+}
+
+h2 {
+    margin-top: 0;
+    color: #0c234b;
+}
+
+label {
+    display: block;
+    margin: 10px 0 4px;
+    font-weight: bold;
+}
+
+input, select {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    margin-bottom: 8px;
+}
+
+button {
+    background: #0c234b;
+    color: #ffffff;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+button:hover {
+    background: #1b3a6b;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+}
+
+th, td {
+    border: 1px solid #ddd;
+    padding: 8px;
+    text-align: left;
+}
+
+th {
+    background: #0c234b;
+    color: #ffffff;
+}
+
+.message {
+    margin-top: 12px;
+    padding: 10px;
+    background: #eef3ff;
+    border-left: 4px solid #0c234b;
+    border-radius: 4px;
+}
+
+.section {
+    margin-bottom: 28px;
+}
+
+body { line-height: 1.5; }
+main { width: calc(100% - 32px); padding: clamp(16px, 4vw, 36px); }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: white; }
+nav a { margin-right: 0; }
+input, select, button { font: inherit; }
+button { margin-bottom: 4px; }
+:focus-visible { outline: 3px solid #3278c5; outline-offset: 3px; }
+.section { padding-bottom: 24px; border-bottom: 1px solid #dce3ed; }
+tbody tr:nth-child(even) { background: #f2f4f8; }

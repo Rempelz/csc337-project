@@ -1,0 +1,14 @@
+{
+  "name": "csc337-project",
+  "version": "1.0.0",
+  "description": "University management system with users, courses, and enrollments modules",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-session": "^1.18.0",
+    "mongodb": "^6.8.0"
+  }
+}
