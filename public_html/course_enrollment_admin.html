@@ -45,10 +45,14 @@
         </div>
 
         <div class="section">
-            <h2>See Students in a Course</h2>
+            <h2>Manage Student Enrollments</h2>
             <label for="class_id">Course ID</label>
             <input type="text" id="class_id">
             <button onclick="viewStudents()">View Students</button>
+            <label for="student_username">Student Username</label>
+            <input type="text" id="student_username">
+            <button type="button" class="enrollment-button" onclick="changeEnrollment('enroll')">Enroll Student</button>
+            <button type="button" class="enrollment-button" onclick="changeEnrollment('drop')">Drop Student</button>
             <table>
                 <thead>
                     <tr><th>Enrolled Students</th></tr>
@@ -141,6 +145,41 @@
                 .catch(function () {
                     showMessage('Could not complete the request. Reload to check the current status.')
                 })
+        }
+
+        async function changeEnrollment(action) {
+            var id = document.getElementById('class_id').value.trim()
+            var username = document.getElementById('student_username').value
+            if (!id || !username.trim()) {
+                showMessage('Enter a course ID and student username.')
+                return
+            }
+
+            var buttons = document.querySelectorAll('.enrollment-button')
+            for (var i = 0; i < buttons.length; i++) {
+                buttons[i].disabled = true
+            }
+
+            try {
+                var response = await fetch('/admin_enrollment_action', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ID: id, username: username, action: action })
+                })
+                var result = await response.json()
+                showMessage(result.message)
+                if (response.ok && document.getElementById('class_id').value.trim() === id) {
+                    viewStudents()
+                }
+            }
+            catch (error) {
+                showMessage('Could not update the enrollment. Check the roster and try again.')
+            }
+            finally {
+                for (var i = 0; i < buttons.length; i++) {
+                    buttons[i].disabled = false
+                }
+            }
         }
 
         function viewStudents() {

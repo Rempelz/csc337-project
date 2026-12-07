@@ -357,6 +357,54 @@ app.post('/unenrollment_action', async (req, res) => {
     }
 })
 
+// Admins can manage a student's enrollment without changing their own session.
+app.post('/admin_enrollment_action', async (req, res) => {
+    if (!req.session.username || req.session.role !== 'admin') {
+        res.status(403).json({ message: 'Only admins can manage student enrollments.' })
+        return
+    }
+
+    const body = req.body || {}
+    if (typeof body.username !== 'string' || !body.username.trim() ||
+        typeof body.ID !== 'string' || !body.ID.trim() ||
+        (body.action !== 'enroll' && body.action !== 'drop')) {
+        res.status(400).json({ message: 'Enter a student username and course ID.' })
+        return
+    }
+
+    const id = body.ID.trim()
+    try {
+        if (!(await isAStudent(body.username))) {
+            res.status(404).json({ message: 'Student username not found.' })
+            return
+        }
+        if (!(await doesCourseExist(id))) {
+            res.status(404).json({ message: 'Course ID not found.' })
+            return
+        }
+
+        if (body.action === 'drop') {
+            if (!(await unenrollStudent(body.username, id))) {
+                res.status(404).json({ message: 'This student is not enrolled in the course.' })
+                return
+            }
+            res.json({ message: 'Student dropped from the course.' })
+            return
+        }
+
+        if (await duplicateEnrollments(body.username, id)) {
+            res.status(409).json({ message: 'This student is already enrolled.' })
+            return
+        }
+        await enrollStudent(body.username, id)
+        res.json({ message: 'Student enrolled successfully.' })
+    }
+    catch (error) {
+        console.error(error)
+        res.status(500).json({ message: 'Could not update the enrollment. Check the roster and try again.' })
+    }
+})
+
 // admin creates a course - students are blocked (role safety)
 app.post('/create_course_action', async (req, res) => {
     if (!req.session.username || req.session.role != 'admin') {
