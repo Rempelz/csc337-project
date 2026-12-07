@@ -278,7 +278,15 @@ async function removeCourse(id) {
 }
 
 
-function getStudentCourses(username) {
+async function getStudentCourses(username) {
+	const db = client.db("enrollment");
+	
+	const enrolledCourses = await db.collection("enrollment").find(
+		{ enrolled: username }).toArray();
+	
+	return enrolledCourses;
+	
+	/*
     var studentCourses = []
     for (var i = 0; i < enrollments.length; i++) {
         if (enrollments[i].Username == username) {
@@ -290,6 +298,7 @@ function getStudentCourses(username) {
         }
     }
     return studentCourses
+	*/
 }
 
 app.get('/source.js', (req, res)=>res.sendFile(path.join(public_html, 'source.js')))
